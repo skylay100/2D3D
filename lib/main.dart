@@ -96,7 +96,7 @@ class _HomeShellState extends State<HomeShell> {
     final pages = [
       Live2DPage(isMyanmar: widget.isMyanmar),
       ThreeDPage(isMyanmar: widget.isMyanmar),
-      CalendarPage(isMyanmar: widget.isMyanmar),
+      HistoryPage(isMyanmar: widget.isMyanmar),
       SettingsPage(
         isDark: widget.isDark,
         isMyanmar: widget.isMyanmar,
@@ -110,15 +110,15 @@ class _HomeShellState extends State<HomeShell> {
         title: Text(
           switch (_index) {
             0 => t('2D တိုက်ရိုက်', '2D Live'),
-            1 => t('3D ထွက်ဂဏန်း', '3D Results'),
-            2 => t('ပြက္ခဒိန် / ပိတ်ရက်', 'Calendar / Holidays'),
+            1 => t('3D / ထိုင်းထီ', '3D / Thai Lottery'),
+            2 => t('၂D မှတ်တမ်း', '2D History'),
             _ => t('ပြင်ဆင်ခန်း', 'Settings'),
           },
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
       ),
-      body: pages[_index],
+      body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
@@ -136,7 +136,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(
             icon: const Icon(Icons.calendar_month_outlined),
             selectedIcon: const Icon(Icons.calendar_month),
-            label: t('ပြက္ခဒိန်', 'Calendar'),
+            label: t('မှတ်တမ်း', 'History'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.settings_outlined),
@@ -197,13 +197,23 @@ class _Live2DPageState extends State<Live2DPage> {
       } else {
         throw Exception('HTTP ${res.statusCode}');
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = t('ဒေတာရယူမရပါ — အင်တာနက်စစ်ဆေးပါ', 'Failed to load live data');
+        _error = t('ဒေတာရယူမရပါ — အင်တာနက်စစ်ဆေးပါ', 'Unable to load live data');
       });
     }
+  }
+
+  String _extractResultDate() {
+    for (final item in _results) {
+      if (item is Map<String, dynamic>) {
+        final d = item['stock_date']?.toString();
+        if (d != null && d.isNotEmpty) return d;
+      }
+    }
+    return _live['date']?.toString() ?? '';
   }
 
   @override
@@ -213,6 +223,8 @@ class _Live2DPageState extends State<Live2DPage> {
     final setVal = _live['set']?.toString() ?? '--';
     final valueVal = _live['value']?.toString() ?? '--';
     final updated = _live['time']?.toString() ?? '--';
+    final isClosed = twod == '--' || twod.isEmpty;
+    final resultDate = _extractResultDate();
 
     return RefreshIndicator(
       onRefresh: _fetchLive,
@@ -220,7 +232,7 @@ class _Live2DPageState extends State<Live2DPage> {
         padding: const EdgeInsets.all(16),
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [scheme.primary, scheme.tertiary],
@@ -231,15 +243,27 @@ class _Live2DPageState extends State<Live2DPage> {
             ),
             child: Column(
               children: [
-                Text(
-                  t('ယခုတိုက်ရိုက် 2D', 'LIVE 2D'),
-                  style: TextStyle(
-                    color: scheme.onPrimary.withValues(alpha: 0.9),
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w600,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isClosed
+                        ? Colors.black.withValues(alpha: 0.25)
+                        : const Color(0xFF16A34A),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    isClosed
+                        ? t('စျေးပိတ်ထားသည်', 'MARKET CLOSED')
+                        : t('တိုက်ရိုက် 2D', 'LIVE 2D'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 _loading
                     ? CircularProgressIndicator(color: scheme.onPrimary)
                     : Text(
@@ -251,7 +275,7 @@ class _Live2DPageState extends State<Live2DPage> {
                           height: 1.0,
                         ),
                       ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   '${t('နောက်ဆုံးအချိန်', 'Updated')}: $updated',
                   style: TextStyle(
@@ -262,9 +286,13 @@ class _Live2DPageState extends State<Live2DPage> {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Expanded(child: _MiniStat(label: 'SET', value: setVal, color: scheme.onPrimary)),
+                    Expanded(
+                      child: _MiniStat(label: 'SET', value: setVal, color: scheme.onPrimary),
+                    ),
                     const SizedBox(width: 12),
-                    Expanded(child: _MiniStat(label: 'VALUE', value: valueVal, color: scheme.onPrimary)),
+                    Expanded(
+                      child: _MiniStat(label: 'VALUE', value: valueVal, color: scheme.onPrimary),
+                    ),
                   ],
                 ),
               ],
@@ -280,17 +308,43 @@ class _Live2DPageState extends State<Live2DPage> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          Text(
-            t('ယနေ့ ထွက်ဂဏန်းများ', "Today's Results"),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Text(
+                resultDate.isNotEmpty
+                    ? t('ထွက်ဂဏန်းများ', 'Results')
+                    : t('နောက်ဆုံးထွက်ဂဏန်းများ', 'Latest Results'),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              if (resultDate.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    resultDate,
+                    style: TextStyle(
+                      color: scheme.onSecondaryContainer,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           if (_results.isEmpty && !_loading)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(t('ယနေ့အတွက် မှတ်တမ်းမရှိသေးပါ', 'No results yet today')),
+                child: Text(t('မှတ်တမ်းမရှိသေးပါ', 'No results available')),
               ),
             ),
           for (final item in _results)
@@ -299,12 +353,19 @@ class _Live2DPageState extends State<Live2DPage> {
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
                   leading: CircleAvatar(
+                    backgroundColor: scheme.primaryContainer,
                     child: Text(
                       item['twod']?.toString() ?? '--',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onPrimaryContainer,
+                      ),
                     ),
                   ),
-                  title: Text(item['open_time']?.toString() ?? ''),
+                  title: Text(
+                    item['open_time']?.toString() ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   subtitle: Text('SET: ${item['set'] ?? '--'}  |  VAL: ${item['value'] ?? '--'}'),
                 ),
               ),
@@ -340,76 +401,355 @@ class _MiniStat extends StatelessWidget {
   }
 }
 
-class ThreeDPage extends StatelessWidget {
+class ThreeDPage extends StatefulWidget {
   const ThreeDPage({super.key, required this.isMyanmar});
 
   final bool isMyanmar;
 
   @override
+  State<ThreeDPage> createState() => _ThreeDPageState();
+}
+
+class _ThreeDPageState extends State<ThreeDPage> {
+  bool _loading = true;
+  String? _error;
+  String _date = '';
+  String _firstPrize = '------';
+  List<String> _frontThree = [];
+  List<String> _backThree = [];
+  String _lastTwo = '--';
+
+  String t(String mm, String en) => widget.isMyanmar ? mm : en;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLotto();
+  }
+
+  Future<void> _fetchLotto() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await http
+          .get(Uri.parse('https://lotto.api.rayriffy.com/latest'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final resp = (body['response'] as Map<String, dynamic>?) ?? {};
+      final prizes = (resp['prizes'] as List<dynamic>?) ?? [];
+      final running = (resp['runningNumbers'] as List<dynamic>?) ?? [];
+
+      String first = '------';
+      List<String> front3 = [];
+      List<String> back3 = [];
+      String last2 = '--';
+
+      for (final p in prizes) {
+        if (p is Map<String, dynamic> && p['id'] == 'prizeFirst') {
+          final nums = (p['number'] as List<dynamic>?) ?? [];
+          if (nums.isNotEmpty) first = nums.first.toString();
+        }
+      }
+      for (final r in running) {
+        if (r is Map<String, dynamic>) {
+          final nums = ((r['number'] as List<dynamic>?) ?? []).map((e) => e.toString()).toList();
+          if (r['id'] == 'runningNumberFrontThree') front3 = nums;
+          if (r['id'] == 'runningNumberBackThree') back3 = nums;
+          if (r['id'] == 'runningNumberBackTwo' && nums.isNotEmpty) last2 = nums.first;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _date = resp['date']?.toString() ?? '';
+        _firstPrize = first;
+        _frontThree = front3;
+        _backThree = back3;
+        _lastTwo = last2;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = t('ထိုင်းထီဒေတာ ရယူမရသေးပါ', 'Unable to load latest draw');
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final samples = const [
-      {'date': '16-12-2026', 'num': '---'},
-      {'date': '01-12-2026', 'num': '---'},
-    ];
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              isMyanmar
-                  ? '3D API URL ကို သင့် backend (သို့) Supabase table နဲ့ ချိတ်ဆက်အသုံးပြုနိုင်ပါသည်။'
-                  : 'Connect your 3D API endpoint or Supabase table here.',
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final s in samples)
-          Card(
-            child: ListTile(
-              title: Text(s['date']!),
-              trailing: Text(
-                s['num']!,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+    final scheme = Theme.of(context).colorScheme;
+    final threeD = _firstPrize.length >= 3
+        ? _firstPrize.substring(_firstPrize.length - 3)
+        : '---';
+
+    return RefreshIndicator(
+      onRefresh: _fetchLotto,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Text(_error!),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _fetchLotto,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(t('ပြန်စမ်းမည်', 'Retry')),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    t('နောက်ဆုံး 3D ပေါက်ဂဏန်း', 'LATEST 3D'),
+                    style: TextStyle(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    threeD,
+                    style: TextStyle(
+                      color: scheme.onPrimaryContainer,
+                      fontSize: 64,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                    ),
+                  ),
+                  if (_date.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _date,
+                      style: TextStyle(
+                        color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ),
-      ],
+            const SizedBox(height: 16),
+            Card(
+              child: ListTile(
+                title: Text(t('ပထမဆု (6 လုံး)', 'First Prize')),
+                trailing: Text(
+                  _firstPrize,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            if (_frontThree.isNotEmpty)
+              Card(
+                child: ListTile(
+                  title: Text(t('ရှေ့ ၃ လုံး', 'Front 3 Digits')),
+                  trailing: Text(
+                    _frontThree.join('   '),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            if (_backThree.isNotEmpty)
+              Card(
+                child: ListTile(
+                  title: Text(t('နောက် ၃ လုံး', 'Back 3 Digits')),
+                  trailing: Text(
+                    _backThree.join('   '),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            Card(
+              child: ListTile(
+                title: Text(t('နောက် ၂ လုံး', 'Last 2 Digits')),
+                trailing: Text(
+                  _lastTwo,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
 
-class CalendarPage extends StatelessWidget {
-  const CalendarPage({super.key, required this.isMyanmar});
+class HistoryPage extends StatefulWidget {
+  const HistoryPage({super.key, required this.isMyanmar});
 
   final bool isMyanmar;
 
   @override
+  State<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends State<HistoryPage> {
+  bool _loading = true;
+  String? _error;
+  List<dynamic> _days = [];
+
+  String t(String mm, String en) => widget.isMyanmar ? mm : en;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchHistory();
+  }
+
+  Future<void> _fetchHistory() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await http
+          .get(Uri.parse('https://api.thaistock2d.com/2d_result'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final data = jsonDecode(res.body) as List<dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _days = data;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = t('မှတ်တမ်းဒေတာ ရယူမရပါ', 'Unable to load history');
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.event_busy),
-            title: Text(isMyanmar ? 'SET ပိတ်ရက်များ' : 'SET Holidays'),
-            subtitle: Text(
-              isMyanmar
-                  ? 'စနေ၊ တနင်္ဂနွေ နှင့် ထိုင်းအစိုးရ ရုံးပိတ်ရက်များ'
-                  : 'Weekends & official Thailand public holidays',
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.schedule),
-            title: Text(isMyanmar ? 'ဖွင့်ချိန် / ပိတ်ချိန်' : 'Market Sessions'),
-            subtitle: const Text('Morning: 12:01 PM  •  Evening: 4:30 PM'),
-          ),
-        ),
-      ],
+    final scheme = Theme.of(context).colorScheme;
+    return RefreshIndicator(
+      onRefresh: _fetchHistory,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Text(_error!),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _fetchHistory,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(t('ပြန်စမ်းမည်', 'Retry')),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            for (final day in _days)
+              if (day is Map<String, dynamic>)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          day['date']?.toString() ?? '',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            for (final c in ((day['child'] as List<dynamic>?) ?? []))
+                              if (c is Map<String, dynamic>)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        c['time']?.toString().substring(0, 5) ?? '',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      Text(
+                                        c['twod']?.toString() ?? '--',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 18,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        ],
+      ),
     );
   }
 }
@@ -456,6 +796,14 @@ class SettingsPage extends StatelessWidget {
               selected: {isMyanmar},
               onSelectionChanged: (s) => onToggleLanguage(s.first),
             ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(t('ဗားရှင်း', 'Version')),
+            trailing: const Text('1.1.0'),
           ),
         ),
       ],
